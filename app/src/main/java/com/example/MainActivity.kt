@@ -2,6 +2,7 @@ package com.example
 
 import android.Manifest
 import android.app.PictureInPictureParams
+import android.content.Context
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.os.Build
@@ -71,6 +72,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.data.firebase.CloudSyncRepository
 import com.example.data.firebase.signOutUser
+import com.example.data.local.LocalOnlyRepository
 import com.example.data.model.UiState
 import com.example.data.model.UserProfile
 import com.example.data.model.VideoItem
@@ -173,67 +175,74 @@ private fun PulseTubeRoot(
     onEnterPip: () -> Unit
 ) {
     val context = LocalContext.current
+    val modePrefs = remember(context) {
+        context.applicationContext.getSharedPreferences("pulsetube_app_mode", Context.MODE_PRIVATE)
+    }
     val isFirebaseReady = remember(context) { FirebaseApp.getApps(context).isNotEmpty() }
-    if (!isFirebaseReady) {
-        PulseTubeTheme {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(32.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text(
-                        text = "Firebase Configuration Missing",
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "This APK was compiled without app/google-services.json. Add your google-services.json contents to the GOOGLE_SERVICES_JSON secret in GitHub Actions and rebuild to enable Google Sign-In and cloud sync.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-        return
+    var useLocalOnly by remember { mutableStateOf(modePrefs.getBoolean("local_only_mode", false)) }
+    var currentUser by remember {
+        mutableStateOf(if (isFirebaseReady) Firebase.auth.currentUser else null)
     }
 
-    var currentUser by remember { mutableStateOf(Firebase.auth.currentUser) }
-
-    DisposableEffect(Unit) {
-        val listener = FirebaseAuth.AuthStateListener { auth ->
-            currentUser = auth.currentUser
+    if (isFirebaseReady) {
+        DisposableEffect(Unit) {
+            val listener = FirebaseAuth.AuthStateListener { auth ->
+                currentUser = auth.currentUser
+            }
+            Firebase.auth.addAuthStateListener(listener)
+            onDispose { Firebase.auth.removeAuthStateListener(listener) }
         }
-        Firebase.auth.addAuthStateListener(listener)
-        onDispose { Firebase.auth.removeAuthStateListener(listener) }
     }
 
     val user = currentUser
-    if (user == null) {
-        LaunchedEffect(Unit) { onRegisterPlayerController(null) }
-        PulseTubeTheme {
-            AuthScreen(
-                onAuthSuccess = { currentUser = Firebase.auth.currentUser }
-            )
+    when {
+        user != null -> {
+            key("cloud_${user.uid}") {
+                PulseTubeAuthenticatedShell(
+                    currentUserId = user.uid,
+                    userDisplayName = user.displayName,
+                    userPhotoUrl = user.photoUrl?.toString(),
+                    isCloudSynced = true,
+                    isInPipFlow = isInPipFlow,
+                    onRegisterPlayerController = onRegisterPlayerController,
+                    onEnterPip = onEnterPip,
+                    onExitLocalMode = {}
+                )
+            }
         }
-    } else {
-        key(user.uid) {
-            PulseTubeAuthenticatedShell(
-                currentUserId = user.uid,
-                userDisplayName = user.displayName,
-                userPhotoUrl = user.photoUrl?.toString(),
-                isInPipFlow = isInPipFlow,
-                onRegisterPlayerController = onRegisterPlayerController,
-                onEnterPip = onEnterPip
-            )
+        useLocalOnly -> {
+            key("local_device") {
+                PulseTubeAuthenticatedShell(
+                    currentUserId = "local_device",
+                    userDisplayName = "PulseTube Local",
+                    userPhotoUrl = null,
+                    isCloudSynced = false,
+                    isInPipFlow = isInPipFlow,
+                    onRegisterPlayerController = onRegisterPlayerController,
+                    onEnterPip = onEnterPip,
+                    onExitLocalMode = {
+                        modePrefs.edit().putBoolean("local_only_mode", false).apply()
+                        useLocalOnly = false
+                    }
+                )
+            }
+        }
+        else -> {
+            LaunchedEffect(Unit) { onRegisterPlayerController(null) }
+            PulseTubeTheme {
+                AuthScreen(
+                    isGoogleAuthAvailable = isFirebaseReady,
+                    onAuthSuccess = {
+                        if (isFirebaseReady) {
+                            currentUser = Firebase.auth.currentUser
+                        }
+                    },
+                    onContinueLocal = {
+                        modePrefs.edit().putBoolean("local_only_mode", true).apply()
+                        useLocalOnly = true
+                    }
+                )
+            }
         }
     }
 }
@@ -243,26 +252,32 @@ private fun PulseTubeAuthenticatedShell(
     currentUserId: String,
     userDisplayName: String?,
     userPhotoUrl: String?,
+    isCloudSynced: Boolean,
     isInPipFlow: StateFlow<Boolean>,
     onRegisterPlayerController: (PlayerController?) -> Unit,
-    onEnterPip: () -> Unit
+    onEnterPip: () -> Unit,
+    onExitLocalMode: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val credentialManager = remember(context) { CredentialManager.create(context) }
 
     val vm: PulseTubeViewModel = viewModel(
-        key = currentUserId,
+        key = "${if (isCloudSynced) "cloud" else "local"}_$currentUserId",
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY]) {
                     "APPLICATION_KEY missing from CreationExtras"
                 }
-                val databaseId = app.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(databaseId)
+                val repo = if (isCloudSynced) {
+                    val databaseId = app.getString(R.string.firestore_database_id)
+                    CloudSyncRepository(FirebaseFirestore.getInstance(databaseId))
+                } else {
+                    LocalOnlyRepository(app.applicationContext)
+                }
                 PulseTubeViewModel(
                     appContext = app.applicationContext,
-                    cloudRepo = CloudSyncRepository(db),
+                    cloudRepo = repo,
                     currentUserId = currentUserId,
                     userDisplayName = userDisplayName,
                     userPhotoUrl = userPhotoUrl
@@ -546,6 +561,7 @@ private fun PulseTubeAuthenticatedShell(
                         if (showSettings) {
                             SettingsScreenOverlay(
                                 profile = profile,
+                                isCloudSynced = isCloudSynced,
                                 youTubeConnected = youTubeConnected,
                                 bottomPadding = miniBarReserve,
                                 onBack = { showSettings = false },
@@ -555,7 +571,11 @@ private fun PulseTubeAuthenticatedShell(
                                 onSignOut = {
                                     vm.playerController.closePlayer()
                                     showSettings = false
-                                    signOutUser(credentialManager, scope)
+                                    if (isCloudSynced) {
+                                        signOutUser(credentialManager, scope)
+                                    } else {
+                                        onExitLocalMode()
+                                    }
                                 }
                             )
                         }

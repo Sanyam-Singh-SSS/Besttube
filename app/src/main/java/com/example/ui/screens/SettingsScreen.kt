@@ -73,6 +73,7 @@ import com.example.data.model.VideoQualityPref
 @Composable
 fun SettingsScreenOverlay(
     profile: UserProfile,
+    isCloudSynced: Boolean,
     youTubeConnected: Boolean,
     bottomPadding: Dp,
     onBack: () -> Unit,
@@ -146,7 +147,11 @@ fun SettingsScreenOverlay(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(profile.displayName, style = MaterialTheme.typography.titleMedium)
                                 Text(
-                                    "Google Cloud Sync active across devices",
+                                    if (isCloudSynced) {
+                                        "Google Cloud Sync active across devices"
+                                    } else {
+                                        "Saved locally on this device (no cloud sync)"
+                                    },
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -158,7 +163,7 @@ fun SettingsScreenOverlay(
                             ) {
                                 Icon(Icons.AutoMirrored.Rounded.Logout, contentDescription = null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(6.dp))
-                                Text("Sign Out")
+                                Text(if (isCloudSynced) "Sign Out" else "Switch")
                             }
                         }
 

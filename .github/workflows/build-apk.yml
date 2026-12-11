@@ -68,6 +68,7 @@ jobs:
 
       - name: Prepare signing keystore
         env:
+          DEBUG_KEYSTORE_BASE64: ${{ secrets.DEBUG_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -79,9 +80,12 @@ jobs:
             fi
             printf '%s' "$RELEASE_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > my-upload-key.jks
           else
-            if [ -f debug.keystore.base64 ]; then
+            if [ -n "$DEBUG_KEYSTORE_BASE64" ]; then
+              printf '%s' "$DEBUG_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > debug.keystore
+            elif [ -f debug.keystore.base64 ]; then
               tr -d '[:space:]' < debug.keystore.base64 | base64 -d > debug.keystore
             else
+              echo "::warning::debug.keystore.base64 is missing and DEBUG_KEYSTORE_BASE64 secret is not set. Generating a fresh debug keystore; its SHA-1 will NOT match Firebase unless added to Firebase Console or DEBUG_KEYSTORE_BASE64 secret is configured."
               keytool -genkeypair -v \
                 -keystore debug.keystore \
                 -storepass android \
@@ -92,6 +96,8 @@ jobs:
                 -validity 10000 \
                 -dname "CN=Android Debug,O=Android,C=US"
             fi
+            echo "Active debug keystore fingerprints:"
+            keytool -list -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android | grep -E "SHA1:|SHA256:" || true
           fi
 
       - name: Build APK

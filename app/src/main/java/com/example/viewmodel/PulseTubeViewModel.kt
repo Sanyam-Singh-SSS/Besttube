@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.firebase.CloudSyncRepository
+import com.example.data.firebase.PulseDataRepository
 import com.example.data.model.ChannelDetails
 import com.example.data.model.HomeCategory
 import com.example.data.model.PlaylistDoc
@@ -76,7 +77,7 @@ data class SearchUiState(
 
 class PulseTubeViewModel(
     appContext: Context,
-    private val cloudRepo: CloudSyncRepository,
+    private val cloudRepo: PulseDataRepository,
     val currentUserId: String,
     userDisplayName: String?,
     userPhotoUrl: String?

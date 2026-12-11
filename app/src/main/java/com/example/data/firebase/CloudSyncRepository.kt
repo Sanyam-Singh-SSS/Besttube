@@ -33,7 +33,7 @@ import java.util.UUID
 class CloudSyncRepository(
     private val db: FirebaseFirestore,
     private val auth: FirebaseAuth = Firebase.auth
-) {
+) : PulseDataRepository {
     constructor(context: Context) : this(
         FirebaseFirestore.getInstance(
             context.applicationContext.getString(R.string.firestore_database_id)
@@ -68,7 +68,7 @@ class CloudSyncRepository(
 
     private fun userDoc(uid: String) = db.collection("users").document(uid)
 
-    suspend fun ensureUserInitialized(
+    override suspend fun ensureUserInitialized(
         userId: String,
         displayName: String?,
         photoUrl: String?
@@ -139,7 +139,7 @@ class CloudSyncRepository(
         }
     }
 
-    fun observeProfile(userId: String): Flow<UserProfile> = flow {
+    override fun observeProfile(userId: String): Flow<UserProfile> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid"
         emitAll(
@@ -156,7 +156,7 @@ class CloudSyncRepository(
         )
     }
 
-    suspend fun updateProfilePreferences(userId: String, updates: Map<String, Any?>): Result<Unit> {
+    override suspend fun updateProfilePreferences(userId: String, updates: Map<String, Any?>): Result<Unit> {
         val path = "users/$userId"
         return try {
             val uid = requireUserId(userId)
@@ -174,7 +174,7 @@ class CloudSyncRepository(
         }
     }
 
-    fun observeSubscriptions(userId: String): Flow<List<SubscriptionDoc>> = flow {
+    override fun observeSubscriptions(userId: String): Flow<List<SubscriptionDoc>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/subscriptions"
         emitAll(
@@ -191,13 +191,13 @@ class CloudSyncRepository(
         )
     }
 
-    suspend fun subscribeToChannel(
+    override suspend fun subscribeToChannel(
         userId: String,
         channelId: String,
         channelTitle: String,
-        channelHandle: String? = null,
-        avatarUrl: String? = null,
-        subscriberText: String? = null
+        channelHandle: String?,
+        avatarUrl: String?,
+        subscriberText: String?
     ): Result<Unit> {
         val safeId = sanitizeDocId(channelId, "ch")
         val path = "users/$userId/subscriptions/$safeId"
@@ -234,7 +234,7 @@ class CloudSyncRepository(
         }
     }
 
-    suspend fun unsubscribeFromChannel(userId: String, channelId: String): Result<Unit> {
+    override suspend fun unsubscribeFromChannel(userId: String, channelId: String): Result<Unit> {
         val safeId = sanitizeDocId(channelId, "ch")
         val path = "users/$userId/subscriptions/$safeId"
         return try {
@@ -249,7 +249,7 @@ class CloudSyncRepository(
         }
     }
 
-    fun observeWatchHistory(userId: String): Flow<List<WatchHistoryDoc>> = flow {
+    override fun observeWatchHistory(userId: String): Flow<List<WatchHistoryDoc>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/watchHistory"
         emitAll(
@@ -267,7 +267,7 @@ class CloudSyncRepository(
         )
     }
 
-    suspend fun recordWatchProgress(
+    override suspend fun recordWatchProgress(
         userId: String,
         video: VideoItem,
         positionMs: Long,
@@ -326,7 +326,7 @@ class CloudSyncRepository(
         }
     }
 
-    suspend fun removeWatchHistoryItem(userId: String, videoId: String): Result<Unit> {
+    override suspend fun removeWatchHistoryItem(userId: String, videoId: String): Result<Unit> {
         val safeId = sanitizeDocId(videoId, "vid").take(64)
         val path = "users/$userId/watchHistory/$safeId"
         return try {
@@ -341,7 +341,7 @@ class CloudSyncRepository(
         }
     }
 
-    suspend fun clearWatchHistory(userId: String): Result<Unit> {
+    override suspend fun clearWatchHistory(userId: String): Result<Unit> {
         val path = "users/$userId/watchHistory"
         return try {
             val uid = requireUserId(userId)
@@ -360,7 +360,7 @@ class CloudSyncRepository(
         }
     }
 
-    fun observePlaylists(userId: String): Flow<List<PlaylistDoc>> = flow {
+    override fun observePlaylists(userId: String): Flow<List<PlaylistDoc>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/playlists"
         emitAll(
@@ -377,7 +377,7 @@ class CloudSyncRepository(
         )
     }
 
-    fun observePlaylistItems(userId: String, playlistId: String): Flow<List<PlaylistVideoDoc>> = flow {
+    override fun observePlaylistItems(userId: String, playlistId: String): Flow<List<PlaylistVideoDoc>> = flow {
         val uid = requireUserId(userId)
         val safePl = sanitizeDocId(playlistId, "pl")
         val path = "users/$uid/playlists/$safePl/items"
@@ -395,7 +395,7 @@ class CloudSyncRepository(
         )
     }
 
-    suspend fun createPlaylist(userId: String, title: String, description: String? = null): Result<String> {
+    override suspend fun createPlaylist(userId: String, title: String, description: String?): Result<String> {
         val plId = "pl_" + UUID.randomUUID().toString().replace("-", "").take(16)
         val path = "users/$userId/playlists/$plId"
         return try {
@@ -420,7 +420,7 @@ class CloudSyncRepository(
         }
     }
 
-    suspend fun deletePlaylist(userId: String, playlistId: String): Result<Unit> {
+    override suspend fun deletePlaylist(userId: String, playlistId: String): Result<Unit> {
         val safePl = sanitizeDocId(playlistId, "pl")
         val path = "users/$userId/playlists/$safePl"
         return try {
@@ -445,7 +445,7 @@ class CloudSyncRepository(
         }
     }
 
-    suspend fun addVideoToPlaylist(userId: String, playlistId: String, video: VideoItem): Result<Unit> {
+    override suspend fun addVideoToPlaylist(userId: String, playlistId: String, video: VideoItem): Result<Unit> {
         val safePl = sanitizeDocId(playlistId, "pl")
         val safeVid = sanitizeDocId(video.videoId, "vid").take(64)
         val path = "users/$userId/playlists/$safePl/items/$safeVid"
@@ -487,7 +487,7 @@ class CloudSyncRepository(
         }
     }
 
-    suspend fun removeVideoFromPlaylist(userId: String, playlistId: String, videoId: String): Result<Unit> {
+    override suspend fun removeVideoFromPlaylist(userId: String, playlistId: String, videoId: String): Result<Unit> {
         val safePl = sanitizeDocId(playlistId, "pl")
         val safeVid = sanitizeDocId(videoId, "vid").take(64)
         val path = "users/$userId/playlists/$safePl/items/$safeVid"
@@ -518,7 +518,7 @@ class CloudSyncRepository(
         }
     }
 
-    fun observeSearchHistory(userId: String): Flow<List<SearchHistoryDoc>> = flow {
+    override fun observeSearchHistory(userId: String): Flow<List<SearchHistoryDoc>> = flow {
         val uid = requireUserId(userId)
         val path = "users/$uid/searchHistory"
         emitAll(
@@ -536,7 +536,7 @@ class CloudSyncRepository(
         )
     }
 
-    suspend fun saveSearchQuery(userId: String, query: String): Result<Unit> {
+    override suspend fun saveSearchQuery(userId: String, query: String): Result<Unit> {
         val clean = query.trim().take(200)
         if (clean.isEmpty()) return Result.success(Unit)
         val qId = hashQueryId(clean)
@@ -559,7 +559,7 @@ class CloudSyncRepository(
         }
     }
 
-    suspend fun deleteSearchQuery(userId: String, queryId: String): Result<Unit> {
+    override suspend fun deleteSearchQuery(userId: String, queryId: String): Result<Unit> {
         val safeId = sanitizeDocId(queryId, "q")
         val path = "users/$userId/searchHistory/$safeId"
         return try {
@@ -574,7 +574,7 @@ class CloudSyncRepository(
         }
     }
 
-    suspend fun clearSearchHistory(userId: String): Result<Unit> {
+    override suspend fun clearSearchHistory(userId: String): Result<Unit> {
         val path = "users/$userId/searchHistory"
         return try {
             val uid = requireUserId(userId)
