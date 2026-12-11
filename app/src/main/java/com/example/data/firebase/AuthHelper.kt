@@ -9,6 +9,10 @@ import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
+import androidx.credentials.exceptions.GetCredentialException
+import androidx.credentials.exceptions.GetCredentialProviderConfigurationException
+import androidx.credentials.exceptions.GetCredentialUnsupportedException
+import androidx.credentials.exceptions.NoCredentialException
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
@@ -17,6 +21,7 @@ import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
+import com.google.firebase.auth.OAuthProvider
 import com.google.firebase.auth.auth
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +68,24 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
+    val pending = Firebase.auth.pendingAuthResult
+    if (pending != null) {
+        scope.launch {
+            try {
+                pending.await()
+                if (Firebase.auth.currentUser != null) {
+                    onAuthSuccess()
+                } else {
+                    onUnauthenticated()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                onUnauthenticated()
+            }
+        }
+        return
+    }
     val activity = context.findActivity() ?: run {
         onUnauthenticated()
         return
@@ -95,6 +118,18 @@ fun attemptAutoSignIn(
         } catch (_: Exception) {
             onUnauthenticated()
         }
+    }
+}
+
+private suspend fun signInWithBrowserGoogleFallback(activity: Activity) {
+    val provider = OAuthProvider.newBuilder("google.com")
+        .addCustomParameter("prompt", "select_account")
+        .build()
+    val pending = Firebase.auth.pendingAuthResult
+    if (pending != null) {
+        pending.await()
+    } else {
+        Firebase.auth.startActivityForSignInWithProvider(activity, provider).await()
     }
 }
 
@@ -134,6 +169,30 @@ fun onGoogleSignInClicked(
             onAuthCancelled()
         } catch (e: CancellationException) {
             throw e
+        } catch (e: GetCredentialException) {
+            val shouldFallbackToBrowser = e is NoCredentialException ||
+                e is GetCredentialProviderConfigurationException ||
+                e is GetCredentialUnsupportedException
+            if (shouldFallbackToBrowser) {
+                Log.w("Auth", "Credential Manager unavailable (${e::class.simpleName}); falling back to browser Google Sign-In", e)
+                try {
+                    signInWithBrowserGoogleFallback(activity)
+                    onAuthSuccess()
+                } catch (ce: CancellationException) {
+                    throw ce
+                } catch (webError: Exception) {
+                    val msg = webError.localizedMessage.orEmpty()
+                    if (msg.contains("cancel", ignoreCase = true)) {
+                        onAuthCancelled()
+                    } else {
+                        Log.e("Auth", "Browser Google Sign-In fallback failed", webError)
+                        onAuthError(msg.ifBlank { "Google Sign-In failed" })
+                    }
+                }
+            } else {
+                Log.e("Auth", "Google Sign-In failed", e)
+                onAuthError(e.localizedMessage ?: "Sign in failed")
+            }
         } catch (e: Exception) {
             Log.e("Auth", "Google Sign-In failed", e)
             onAuthError(e.localizedMessage ?: "Sign in failed")
