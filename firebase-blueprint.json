@@ -1,0 +1,137 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Cloud-synced user account metadata, Material 3 Expressive theme settings, playback defaults, and SponsorBlock configuration.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase UID matching path wildcard." },
+        "displayName": { "type": "string", "description": "User display name from Google Sign-In." },
+        "photoUrl": { "type": "string", "description": "Optional profile avatar URL." },
+        "themeMode": { "type": "string", "enum": ["DARK", "LIGHT", "SYSTEM"] },
+        "dynamicColor": { "type": "boolean" },
+        "amoledBlack": { "type": "boolean" },
+        "defaultQuality": { "type": "string", "enum": ["AUTO", "1080p", "720p", "480p", "360p"] },
+        "defaultSpeed": { "type": "number" },
+        "backgroundPlayback": { "type": "boolean" },
+        "autoPip": { "type": "boolean" },
+        "captionsEnabled": { "type": "boolean" },
+        "sponsorBlockEnabled": { "type": "boolean" },
+        "sponsorAction": { "type": "string", "enum": ["AUTO_SKIP", "PROMPT", "HIGHLIGHT", "OFF"] },
+        "introAction": { "type": "string", "enum": ["AUTO_SKIP", "PROMPT", "HIGHLIGHT", "OFF"] },
+        "outroAction": { "type": "string", "enum": ["AUTO_SKIP", "PROMPT", "HIGHLIGHT", "OFF"] },
+        "selfPromoAction": { "type": "string", "enum": ["AUTO_SKIP", "PROMPT", "HIGHLIGHT", "OFF"] },
+        "interactionAction": { "type": "string", "enum": ["AUTO_SKIP", "PROMPT", "HIGHLIGHT", "OFF"] },
+        "returnDislikeEnabled": { "type": "boolean" },
+        "autoPlayNext": { "type": "boolean" },
+        "showShortsTab": { "type": "boolean" },
+        "swipeGesturesEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "themeMode", "dynamicColor", "amoledBlack", "defaultQuality", "defaultSpeed", "backgroundPlayback", "autoPip", "captionsEnabled", "sponsorBlockEnabled", "sponsorAction", "introAction", "outroAction", "selfPromoAction", "interactionAction", "returnDislikeEnabled", "autoPlayNext", "showShortsTab", "swipeGesturesEnabled", "createdAt", "updatedAt"]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "A YouTube channel subscribed to by the user.",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "channelTitle": { "type": "string" },
+        "channelHandle": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "subscriberText": { "type": "string" },
+        "subscribedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["channelId", "channelTitle", "subscribedAt"]
+    },
+    "WatchHistoryEntry": {
+      "title": "WatchHistoryEntry",
+      "description": "A watched video with resume position and metadata.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "title": { "type": "string" },
+        "channelId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "channelAvatarUrl": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "durationText": { "type": "string" },
+        "durationMs": { "type": "integer" },
+        "positionMs": { "type": "integer" },
+        "viewsText": { "type": "string" },
+        "shortVideo": { "type": "boolean" },
+        "watchedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["videoId", "title", "channelId", "channelName", "thumbnailUrl", "durationText", "durationMs", "positionMs", "shortVideo", "watchedAt", "createdAt"]
+    },
+    "UserPlaylist": {
+      "title": "UserPlaylist",
+      "description": "User playlist (Watch Later, Liked Videos, or custom playlists).",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "description": { "type": "string" },
+        "systemList": { "type": "boolean" },
+        "thumbnailUrl": { "type": "string" },
+        "itemCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["title", "systemList", "itemCount", "createdAt", "updatedAt"]
+    },
+    "PlaylistVideo": {
+      "title": "PlaylistVideo",
+      "description": "A video saved inside a user playlist.",
+      "type": "object",
+      "properties": {
+        "videoId": { "type": "string" },
+        "title": { "type": "string" },
+        "channelId": { "type": "string" },
+        "channelName": { "type": "string" },
+        "thumbnailUrl": { "type": "string" },
+        "durationText": { "type": "string" },
+        "durationMs": { "type": "integer" },
+        "addedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["videoId", "title", "channelId", "channelName", "thumbnailUrl", "durationText", "durationMs", "addedAt"]
+    },
+    "SearchHistoryEntry": {
+      "title": "SearchHistoryEntry",
+      "description": "Cloud-synced recent search query.",
+      "type": "object",
+      "properties": {
+        "query": { "type": "string" },
+        "searchedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()." }
+      },
+      "required": ["query", "searchedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Per-user profile and synced preferences document."
+    },
+    "/users/{userId}/subscriptions/{channelId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Channels subscribed to by the user."
+    },
+    "/users/{userId}/watchHistory/{videoId}": {
+      "schema": { "$ref": "#/entities/WatchHistoryEntry" },
+      "description": "User watch history with resume timestamps."
+    },
+    "/users/{userId}/playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/UserPlaylist" },
+      "description": "User-owned playlists including watch_later and liked_videos."
+    },
+    "/users/{userId}/playlists/{playlistId}/items/{videoId}": {
+      "schema": { "$ref": "#/entities/PlaylistVideo" },
+      "description": "Videos saved inside a user playlist."
+    },
+    "/users/{userId}/searchHistory/{queryId}": {
+      "schema": { "$ref": "#/entities/SearchHistoryEntry" },
+      "description": "User recent search queries."
+    }
+  }
+}

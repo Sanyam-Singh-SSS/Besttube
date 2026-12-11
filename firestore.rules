@@ -1,0 +1,264 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSponsorAction(action) {
+      return action in ['AUTO_SKIP', 'PROMPT', 'HIGHLIGHT', 'OFF'];
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.userId is string && data.userId == userId && data.userId.size() <= 128 &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
+        (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+        data.themeMode in ['DARK', 'LIGHT', 'SYSTEM'] &&
+        data.dynamicColor is bool &&
+        data.amoledBlack is bool &&
+        data.defaultQuality in ['AUTO', '1080p', '720p', '480p', '360p'] &&
+        data.defaultSpeed is number && data.defaultSpeed >= 0.25 && data.defaultSpeed <= 3.0 &&
+        data.backgroundPlayback is bool &&
+        data.autoPip is bool &&
+        data.captionsEnabled is bool &&
+        data.sponsorBlockEnabled is bool &&
+        isValidSponsorAction(data.sponsorAction) &&
+        isValidSponsorAction(data.introAction) &&
+        isValidSponsorAction(data.outroAction) &&
+        isValidSponsorAction(data.selfPromoAction) &&
+        isValidSponsorAction(data.interactionAction) &&
+        data.returnDislikeEnabled is bool &&
+        data.autoPlayNext is bool &&
+        data.showShortsTab is bool &&
+        data.swipeGesturesEnabled is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidSubscription(data, channelId) {
+      return data.channelId is string && data.channelId == channelId && data.channelId.size() >= 1 && data.channelId.size() <= 128 &&
+        data.channelTitle is string && data.channelTitle.size() >= 1 && data.channelTitle.size() <= 150 &&
+        (!('channelHandle' in data) || data.channelHandle == null || (data.channelHandle is string && data.channelHandle.size() <= 100)) &&
+        (!('avatarUrl' in data) || data.avatarUrl == null || (data.avatarUrl is string && data.avatarUrl.size() <= 500)) &&
+        (!('subscriberText' in data) || data.subscriberText == null || (data.subscriberText is string && data.subscriberText.size() <= 60)) &&
+        data.subscribedAt is timestamp && data.subscribedAt <= request.time;
+    }
+
+    function isValidWatchHistoryEntry(data, videoId) {
+      return data.videoId is string && data.videoId == videoId && data.videoId.size() >= 1 && data.videoId.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.channelId is string && data.channelId.size() <= 128 &&
+        data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 150 &&
+        (!('channelAvatarUrl' in data) || data.channelAvatarUrl == null || (data.channelAvatarUrl is string && data.channelAvatarUrl.size() <= 500)) &&
+        data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500 &&
+        data.durationText is string && data.durationText.size() <= 32 &&
+        data.durationMs is int && data.durationMs >= 0 &&
+        data.positionMs is int && data.positionMs >= 0 &&
+        (!('viewsText' in data) || data.viewsText == null || (data.viewsText is string && data.viewsText.size() <= 60)) &&
+        data.shortVideo is bool &&
+        data.watchedAt is timestamp && data.watchedAt <= request.time &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidPlaylist(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        (!('description' in data) || data.description == null || (data.description is string && data.description.size() <= 500)) &&
+        data.systemList is bool &&
+        (!('thumbnailUrl' in data) || data.thumbnailUrl == null || (data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500)) &&
+        data.itemCount is int && data.itemCount >= 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPlaylistVideo(data, videoId) {
+      return data.videoId is string && data.videoId == videoId && data.videoId.size() >= 1 && data.videoId.size() <= 64 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 300 &&
+        data.channelId is string && data.channelId.size() <= 128 &&
+        data.channelName is string && data.channelName.size() >= 1 && data.channelName.size() <= 150 &&
+        data.thumbnailUrl is string && data.thumbnailUrl.size() <= 500 &&
+        data.durationText is string && data.durationText.size() <= 32 &&
+        data.durationMs is int && data.durationMs >= 0 &&
+        data.addedAt is timestamp && data.addedAt <= request.time;
+    }
+
+    function isValidSearchHistoryEntry(data) {
+      return data.query is string && data.query.size() >= 1 && data.query.size() <= 200 &&
+        data.searchedAt is timestamp && data.searchedAt <= request.time;
+    }
+
+    // User profile & synced preferences
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'displayName', 'themeMode', 'dynamicColor', 'amoledBlack',
+          'defaultQuality', 'defaultSpeed', 'backgroundPlayback', 'autoPip',
+          'captionsEnabled', 'sponsorBlockEnabled', 'sponsorAction', 'introAction',
+          'outroAction', 'selfPromoAction', 'interactionAction', 'returnDislikeEnabled',
+          'autoPlayNext', 'showShortsTab', 'swipeGesturesEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'displayName', 'photoUrl', 'themeMode', 'dynamicColor', 'amoledBlack',
+          'defaultQuality', 'defaultSpeed', 'backgroundPlayback', 'autoPip',
+          'captionsEnabled', 'sponsorBlockEnabled', 'sponsorAction', 'introAction',
+          'outroAction', 'selfPromoAction', 'interactionAction', 'returnDislikeEnabled',
+          'autoPlayNext', 'showShortsTab', 'swipeGesturesEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming(), userId);
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName', 'photoUrl', 'themeMode', 'dynamicColor', 'amoledBlack',
+          'defaultQuality', 'defaultSpeed', 'backgroundPlayback', 'autoPip',
+          'captionsEnabled', 'sponsorBlockEnabled', 'sponsorAction', 'introAction',
+          'outroAction', 'selfPromoAction', 'interactionAction', 'returnDislikeEnabled',
+          'autoPlayNext', 'showShortsTab', 'swipeGesturesEnabled', 'updatedAt'
+        ]);
+
+      allow delete: if isOwner(userId) && isValidId(userId);
+
+      // Subscriptions subcollection
+      match /subscriptions/{channelId} {
+        allow get: if isOwner(userId) && isValidId(channelId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(channelId) &&
+          incoming().keys().hasAll(['channelId', 'channelTitle', 'subscribedAt']) &&
+          incoming().keys().hasOnly(['channelId', 'channelTitle', 'channelHandle', 'avatarUrl', 'subscriberText', 'subscribedAt']) &&
+          isValidSubscription(incoming(), channelId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(channelId) &&
+          isValidSubscription(incoming(), channelId) &&
+          incoming().channelId == existing().channelId &&
+          incoming().subscribedAt == existing().subscribedAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['channelTitle', 'channelHandle', 'avatarUrl', 'subscriberText']);
+
+        allow delete: if isOwner(userId) && isValidId(channelId);
+      }
+
+      // Watch history subcollection
+      match /watchHistory/{videoId} {
+        allow get: if isOwner(userId) && isValidId(videoId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(videoId) &&
+          incoming().keys().hasAll([
+            'videoId', 'title', 'channelId', 'channelName', 'thumbnailUrl',
+            'durationText', 'durationMs', 'positionMs', 'shortVideo', 'watchedAt', 'createdAt'
+          ]) &&
+          incoming().keys().hasOnly([
+            'videoId', 'title', 'channelId', 'channelName', 'channelAvatarUrl', 'thumbnailUrl',
+            'durationText', 'durationMs', 'positionMs', 'viewsText', 'shortVideo', 'watchedAt', 'createdAt'
+          ]) &&
+          isValidWatchHistoryEntry(incoming(), videoId);
+
+        allow update: if isOwner(userId) &&
+          isValidId(videoId) &&
+          isValidWatchHistoryEntry(incoming(), videoId) &&
+          incoming().videoId == existing().videoId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'channelId', 'channelName', 'channelAvatarUrl', 'thumbnailUrl',
+            'durationText', 'durationMs', 'positionMs', 'viewsText', 'shortVideo', 'watchedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(videoId);
+      }
+
+      // Playlists subcollection
+      match /playlists/{playlistId} {
+        allow get: if isOwner(userId) && isValidId(playlistId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(playlistId) &&
+          incoming().keys().hasAll(['title', 'systemList', 'itemCount', 'createdAt', 'updatedAt']) &&
+          incoming().keys().hasOnly(['title', 'description', 'systemList', 'thumbnailUrl', 'itemCount', 'createdAt', 'updatedAt']) &&
+          isValidPlaylist(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(playlistId) &&
+          isValidPlaylist(incoming()) &&
+          incoming().systemList == existing().systemList &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'description', 'thumbnailUrl', 'itemCount', 'updatedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(playlistId) && existing().systemList == false;
+
+        // Playlist items subcollection
+        match /items/{videoId} {
+          allow get: if isOwner(userId) && isValidId(playlistId) && isValidId(videoId);
+          allow list: if isOwner(userId) && isValidId(playlistId);
+
+          allow create: if isOwner(userId) &&
+            isValidId(playlistId) &&
+            isValidId(videoId) &&
+            incoming().keys().hasAll(['videoId', 'title', 'channelId', 'channelName', 'thumbnailUrl', 'durationText', 'durationMs', 'addedAt']) &&
+            incoming().keys().hasOnly(['videoId', 'title', 'channelId', 'channelName', 'thumbnailUrl', 'durationText', 'durationMs', 'addedAt']) &&
+            isValidPlaylistVideo(incoming(), videoId);
+
+          allow update: if isOwner(userId) &&
+            isValidId(playlistId) &&
+            isValidId(videoId) &&
+            isValidPlaylistVideo(incoming(), videoId) &&
+            incoming().videoId == existing().videoId &&
+            incoming().addedAt == existing().addedAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'channelId', 'channelName', 'thumbnailUrl', 'durationText', 'durationMs']);
+
+          allow delete: if isOwner(userId) && isValidId(playlistId) && isValidId(videoId);
+        }
+      }
+
+      // Search history subcollection
+      match /searchHistory/{queryId} {
+        allow get: if isOwner(userId) && isValidId(queryId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(queryId) &&
+          incoming().keys().hasAll(['query', 'searchedAt']) &&
+          incoming().keys().hasOnly(['query', 'searchedAt']) &&
+          isValidSearchHistoryEntry(incoming());
+
+        allow update: if isOwner(userId) &&
+          isValidId(queryId) &&
+          isValidSearchHistoryEntry(incoming()) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['query', 'searchedAt']);
+
+        allow delete: if isOwner(userId) && isValidId(queryId);
+      }
+    }
+  }
+}

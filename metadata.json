@@ -1,0 +1,6 @@
+{
+  "name": "PulseTube",
+  "description": "Fast Material 3 Expressive YouTube client for Android with InnerTube streaming, Google Sign-In cloud sync, SponsorBlock, Return YouTube Dislike, PiP, and background playback.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
